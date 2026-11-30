@@ -10,7 +10,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         chromium \
         chromium-driver \
         fonts-liberation \
+        libpam-modules \
+        libpam-modules-bin \
+        libpam-runtime \
+        libpam0g \
         libpcre2-8-0 \
+        libzstd1 \
+        zlib1g \
         libssl3 \
         perl-base \
         tzdata \
@@ -26,6 +32,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && dpkg --compare-versions "$installed_libapt" ge "2.6.2" \
     && installed_chromium="$(dpkg-query -W -f='${Version}' chromium)" \
     && dpkg --compare-versions "$installed_chromium" ge "156.0.8078.114-1~deb12u1" \
+    && v="$(dpkg-query -W -f='${Version}' libpam-modules)" \
+    && dpkg --compare-versions "$v" ge "1.5.2-6+deb12u3" \
+    && v="$(dpkg-query -W -f='${Version}' libpam-modules-bin)" \
+    && dpkg --compare-versions "$v" ge "1.5.2-6+deb12u3" \
+    && v="$(dpkg-query -W -f='${Version}' libpam-runtime)" \
+    && dpkg --compare-versions "$v" ge "1.5.2-6+deb12u3" \
+    && v="$(dpkg-query -W -f='${Version}' libpam0g)" \
+    && dpkg --compare-versions "$v" ge "1.5.2-6+deb12u3" \
+    && v="$(dpkg-query -W -f='${Version}' libzstd1)" \
+    && dpkg --compare-versions "$v" ge "1.5.4+dfsg2-5+deb12u1" \
+    && v="$(dpkg-query -W -f='${Version}' zlib1g)" \
+    && dpkg --compare-versions "$v" ge "1:1.2.13.dfsg-1+deb12u1" \
     && rm -rf /var/lib/apt/lists/*
 
 # Selenium looks for a binary named "chrome"/"google-chrome" by default;
