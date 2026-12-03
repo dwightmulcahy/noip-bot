@@ -77,7 +77,9 @@ class DashboardDialogTests(unittest.TestCase):
         )
         self.assertIn('src="/static/whats-new.js" data-src="/changelog.json"', page)
         self.assertIn('data-css="/static/whats-new.css"', page)
-        self.assertIn('<noscript><meta http-equiv="refresh" content="60"></noscript>', page)
+        self.assertIn(
+            '<noscript><meta http-equiv="refresh" content="60"></noscript>', page
+        )
         self.assertNotIn("<script>", page)  # no inline scripts: CSP stays 'self'
         self.assertNotIn("noip_seen_version", response.headers.get("Set-Cookie", ""))
         csp = response.headers["Content-Security-Policy"]
