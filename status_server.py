@@ -240,7 +240,8 @@ class StatusServer:
         def disable_status_caching(response: flask.Response) -> flask.Response:
             response.headers["Cache-Control"] = "no-store"
             response.headers["Content-Security-Policy"] = (
-                "default-src 'none'; style-src 'self'; img-src 'self'; "
+                "default-src 'none'; script-src 'self'; connect-src 'self'; "
+                "style-src 'self'; img-src 'self'; "
                 "form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
             )
             response.headers["Referrer-Policy"] = "no-referrer"
@@ -399,15 +400,11 @@ class StatusServer:
             state = self.state_store_factory().state
             return flask.jsonify(self._detailed_status(state)), HTTPStatus.OK
 
-        @self.app.post("/whats-new/seen")
-        def whats_new_seen() -> flask.Response:
+        @self.app.get("/changelog.json")
+        def changelog_json() -> tuple[flask.Response, HTTPStatus]:
             if not _is_authorized():
-                return flask.redirect(flask.url_for("login"))
-            if not _csrf_is_valid():
-                flask.abort(HTTPStatus.BAD_REQUEST)
-            response = flask.redirect(flask.url_for("root"))
-            self._remember_version(response)
-            return response
+                return _authentication_error()
+            return flask.jsonify(whats_new.load(self.changelog_path)), HTTPStatus.OK
 
         @self.app.route("/")
         def root() -> tuple[str, HTTPStatus] | flask.Response:
@@ -415,37 +412,16 @@ class StatusServer:
             if not _is_authorized():
                 return flask.redirect(flask.url_for("login"))
             state = self.state_store_factory().state
-            seen = flask.request.cookies.get(whats_new.SEEN_COOKIE)
-            notes = whats_new.panel(
-                whats_new.load(self.changelog_path),
-                self.app_version,
-                seen,
-                requested=flask.request.args.get("whats_new") == "1",
-            )
-            response = flask.make_response(
+            return (
                 flask.render_template(
                     "status_dashboard.html",
                     app_name=self.app_name,
                     app_version=self.app_version,
                     status=self._detailed_status(state),
                     csrf_token=_csrf_token(),
-                    whats_new=notes,
                 ),
                 HTTPStatus.OK,
             )
-            if not seen:  # first visit: nothing to compare with yet
-                self._remember_version(response)
-            return response
-
-    def _remember_version(self, response: flask.Response) -> None:
-        response.set_cookie(
-            whats_new.SEEN_COOKIE,
-            self.app_version,
-            max_age=5 * 365 * 86400,
-            httponly=True,
-            samesite="Lax",
-            secure=_environment_flag("STATUS_COOKIE_SECURE"),
-        )
 
     def serve(self, bind: str, port: int, debug: bool = False) -> None:
         if debug:

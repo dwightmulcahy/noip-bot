@@ -43,7 +43,7 @@ NOTES = {
 AUTH = {"Authorization": f"Bearer {STATUS_TOKEN}"}
 
 
-class PanelLogicTests(unittest.TestCase):
+class LoadTests(unittest.TestCase):
     def test_load_missing_or_bad_file_is_empty(self):
         with tempfile.TemporaryDirectory() as d:
             bad = Path(d) / "c.json"
@@ -53,29 +53,8 @@ class PanelLogicTests(unittest.TestCase):
             bad.write_text("{nope")
             self.assertEqual(whats_new.load(bad), {"releases": []})
 
-    def test_since_lists_user_facing_and_names_internal_only(self):
-        shown = whats_new.since(NOTES, "1.2.0")
-        self.assertEqual([r["version"] for r in shown["listed"]], ["1.3.0"])
-        self.assertEqual(shown["quiet"], ["1.2.1"])
-        self.assertEqual(whats_new.since(NOTES, "garbage"), {"listed": [], "quiet": []})
-        self.assertEqual(
-            [r["version"] for r in whats_new.since(NOTES, None)["listed"]],
-            ["1.3.0", "1.2.0"],
-        )
 
-    def test_panel_opens_only_after_a_user_facing_upgrade(self):
-        self.assertIsNone(whats_new.panel(NOTES, "1.3.0", None, False))  # first visit
-        self.assertIsNone(whats_new.panel(NOTES, "1.3.0", "1.3.0", False))
-        self.assertIsNone(whats_new.panel(NOTES, "0.0.0-dev", "1.2.0", False))
-        quiet_only = {"releases": [NOTES["releases"][1]]}
-        self.assertIsNone(whats_new.panel(quiet_only, "1.2.1", "1.2.0", False))
-        self.assertEqual(
-            whats_new.panel(NOTES, "v1.3.0", "v1.2.0", False)["since"], "1.2.0"
-        )
-        self.assertIsNone(whats_new.panel(NOTES, "1.3.0", "1.2.0", True)["since"])
-
-
-class DashboardPanelTests(unittest.TestCase):
+class DashboardDialogTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -89,55 +68,48 @@ class DashboardPanelTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def test_first_visit_records_version_without_panel(self):
+    def test_version_badge_opens_the_dialog(self):
         response = self.client.get("/", headers=AUTH)
-        self.assertNotIn(b"whatsNewTitle", response.data)
-        self.assertIn("noip_seen_version=1.3.0", response.headers["Set-Cookie"])
-        self.assertIn("HttpOnly", response.headers["Set-Cookie"])
-
-    def test_upgrade_shows_panel_until_dismissed(self):
-        self.client.set_cookie(whats_new.SEEN_COOKIE, "1.2.0")
-        page = self.client.get("/", headers=AUTH).data.decode()
-        self.assertIn("What's new since v1.2.0", page)
-        self.assertIn('class="breaking"', page)
-        self.assertIn("&lt;b&gt;renew&lt;/b&gt; earlier", page)  # escaped
-        self.assertIn("+ 2 internal changes", page)
-        self.assertIn("Also v1.2.1: internal changes only.", page)
-        self.assertNotIn("old fix", page)
-        self.assertNotIn("<script", page)
-        with self.client.session_transaction() as session:
-            token = session["csrf_token"]
-        self.assertEqual(
-            self.client.post("/whats-new/seen", headers=AUTH, data={}).status_code, 400
+        page = response.data.decode()
+        self.assertIn(
+            '<button type="button" class="version-badge" data-whats-new title="What\'s new">v1.3.0</button>',
+            page,
         )
-        done = self.client.post(
-            "/whats-new/seen", headers=AUTH, data={"csrf_token": token}
-        )
-        self.assertEqual(done.status_code, 302)
-        self.assertIn("noip_seen_version=1.3.0", done.headers["Set-Cookie"])
-        self.assertNotIn(b"whatsNewTitle", self.client.get("/", headers=AUTH).data)
+        self.assertIn('src="/static/whats-new.js" data-src="/changelog.json"', page)
+        self.assertIn('data-css="/static/whats-new.css"', page)
+        self.assertIn('<noscript><meta http-equiv="refresh" content="60"></noscript>', page)
+        self.assertNotIn("<script>", page)  # no inline scripts: CSP stays 'self'
+        self.assertNotIn("noip_seen_version", response.headers.get("Set-Cookie", ""))
+        csp = response.headers["Content-Security-Policy"]
+        self.assertIn("script-src 'self';", csp)
+        self.assertIn("connect-src 'self';", csp)
+        self.assertNotIn("unsafe-inline", csp)
 
-    def test_version_badge_reopens_latest_notes(self):
-        self.client.set_cookie(whats_new.SEEN_COOKIE, "1.3.0")
-        page = self.client.get("/?whats_new=1", headers=AUTH).data.decode()
-        self.assertIn('id="whatsNewTitle">What\'s new<', page)
-        self.assertIn("old fix", page)
-        self.assertIn('href="/?whats_new=1"', page)
+    def test_changelog_requires_auth_and_serves_notes(self):
+        self.assertEqual(self.client.get("/changelog.json").status_code, 401)
+        response = self.client.get("/changelog.json", headers=AUTH)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), NOTES)
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
 
-    def test_dismiss_requires_sign_in(self):
-        response = self.client.post("/whats-new/seen")
-        self.assertEqual(response.status_code, 302)
-        self.assertIn("/login", response.headers["Location"])
-
-    def test_build_without_notes_says_so_when_requested(self):
+    def test_build_without_notes_serves_an_empty_set(self):
         server = StatusServer(
             "x",
             FakeStateStore,
             app_version="1.3.0",
             changelog_path=Path(self.tmp.name) / "missing.json",
         )
-        page = server.app.test_client().get("/?whats_new=1", headers=AUTH).data
-        self.assertIn(b"No release notes are included in this build.", page)
+        response = server.app.test_client().get("/changelog.json", headers=AUTH)
+        self.assertEqual(response.get_json(), {"releases": []})
+
+    def test_static_assets_are_shipped(self):
+        for name in ("whats-new.js", "whats-new.css", "status.js"):
+            response = self.client.get(f"/static/{name}")
+            self.assertEqual(response.status_code, 200, name)
+            response.close()
+        js = self.client.get("/static/whats-new.js")
+        self.assertNotIn(b".style.", js.data)  # style-src 'self': no inline styles
+        js.close()
 
 
 if __name__ == "__main__":
