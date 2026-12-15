@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.12", "3.14"]
-    uses: dwightmulcahy/repo-template/.github/workflows/reusable-python-ci.yml@f508f4b91a429dcbe7cfa6cdb6205f8d90f28042
+    uses: dwightmulcahy/repo-template/.github/workflows/reusable-python-ci.yml@771fd24765550893629949cb4cd3a27359a4d3e2
     with:
       python-version: ${{ matrix.python-version }}
       install-command: |
