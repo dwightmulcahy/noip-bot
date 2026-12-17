@@ -16,6 +16,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libpam0g \
         libpcre2-8-0 \
         libzstd1 \
+        login \
+        passwd \
         zlib1g \
         libssl3 \
         perl-base \
@@ -44,6 +46,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && dpkg --compare-versions "$v" ge "1.5.4+dfsg2-5+deb12u1" \
     && v="$(dpkg-query -W -f='${Version}' zlib1g)" \
     && dpkg --compare-versions "$v" ge "1:1.2.13.dfsg-1+deb12u1" \
+    && v="$(dpkg-query -W -f='${Version}' login)" \
+    && dpkg --compare-versions "$v" ge "1:4.13.1+dfsg1-0+deb12u1" \
+    && v="$(dpkg-query -W -f='${Version}' passwd)" \
+    && dpkg --compare-versions "$v" ge "1:4.13.1+dfsg1-0+deb12u1" \
     && rm -rf /var/lib/apt/lists/*
 
 # Selenium looks for a binary named "chrome"/"google-chrome" by default;
