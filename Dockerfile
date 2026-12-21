@@ -7,6 +7,7 @@ FROM python:3.15.3-slim-bookworm@sha256:703fe652e2a2e47adbeaad9e7513221004a80f01
 RUN apt-get update && apt-get install -y --no-install-recommends \
         apt \
         libapt-pkg6.0 \
+        libexpat1 \
         chromium \
         chromium-driver \
         fonts-liberation \
@@ -32,6 +33,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && dpkg --compare-versions "$installed_apt" ge "2.6.2" \
     && installed_libapt="$(dpkg-query -W -f='${Version}' libapt-pkg6.0)" \
     && dpkg --compare-versions "$installed_libapt" ge "2.6.2" \
+    && installed_expat="$(dpkg-query -W -f='${Version}' libexpat1)" \
+    && dpkg --compare-versions "$installed_expat" ge "2.5.0-1+deb12u6" \
     && installed_chromium="$(dpkg-query -W -f='${Version}' chromium)" \
     && dpkg --compare-versions "$installed_chromium" ge "156.0.8078.114-1~deb12u1" \
     && v="$(dpkg-query -W -f='${Version}' libpam-modules)" \

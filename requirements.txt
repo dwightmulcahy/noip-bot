@@ -5,7 +5,7 @@ click~=8.5.1
 click-config-file
 gmail~=0.6.3
 markdown~=3.11.4
-pymdown-extensions~=13.1.2
+pymdown-extensions~=14.0.0
 selenium~=4.55.0
 webdriver_manager~=4.1.2
 python-dateutil~=4.0.0
