@@ -12,7 +12,9 @@ def settings_path() -> str:
     explicit = os.environ.get("SETTINGS_FILE")
     if explicit:
         return explicit
-    state = os.environ.get("STATE_FILE") or os.path.join(os.getcwd(), "data", "state.json")
+    state = os.environ.get("STATE_FILE") or os.path.join(
+        os.getcwd(), "data", "state.json"
+    )
     return os.path.join(os.path.dirname(os.path.abspath(state)), "settings.json")
 
 

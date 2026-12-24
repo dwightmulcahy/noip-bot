@@ -440,12 +440,15 @@ class StatusServer:
                         "max_check_interval_days": int(
                             form.get("max_check_interval_days", "")
                         ),
-                        "notifications_enabled": form.get("notifications_enabled") == "on",
+                        "notifications_enabled": form.get("notifications_enabled")
+                        == "on",
                         "dry_run": form.get("dry_run") == "on",
                     }
                 )
             except ValueError as error:
-                return self._render_settings(error=str(error), status=HTTPStatus.BAD_REQUEST)
+                return self._render_settings(
+                    error=str(error), status=HTTPStatus.BAD_REQUEST
+                )
             return flask.redirect(flask.url_for("settings_page", saved=1))
 
         @self.app.route("/")

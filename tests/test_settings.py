@@ -29,8 +29,12 @@ class SettingsStoreTests(unittest.TestCase):
         self.assertEqual(
             self.store.overrides(), {"dry_run": True, "notifications_enabled": False}
         )
-        for bad in ({"max_check_interval_days": 0}, {"max_check_interval_days": 31},
-                    {"max_check_interval_days": True}, {"dry_run": "yes"}):
+        for bad in (
+            {"max_check_interval_days": 0},
+            {"max_check_interval_days": 31},
+            {"max_check_interval_days": True},
+            {"dry_run": "yes"},
+        ):
             with self.assertRaises(ValueError):
                 validate(bad)
 
@@ -80,7 +84,11 @@ class SettingsPageTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(
             self.store.overrides(),
-            {"max_check_interval_days": 3, "dry_run": True, "notifications_enabled": False},
+            {
+                "max_check_interval_days": 3,
+                "dry_run": True,
+                "notifications_enabled": False,
+            },
         )
 
     def test_rejects_bad_csrf_and_bad_values(self):
