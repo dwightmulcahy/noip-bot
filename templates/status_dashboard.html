@@ -26,6 +26,7 @@
           <span class="status-pill status-{{ status.status }}">
             <span class="status-dot" aria-hidden="true"></span>{{ status.status|title }}
           </span>
+          <a class="button-secondary" href="{{ url_for('settings_page') }}">Settings</a>
           <form method="post" action="{{ url_for('logout') }}">
             <input name="csrf_token" type="hidden" value="{{ csrf_token }}">
             <button class="button-secondary" type="submit">Sign out</button>

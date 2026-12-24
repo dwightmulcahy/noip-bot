@@ -50,7 +50,7 @@ class DryRunTests(unittest.TestCase):
     def test_dry_run_bypasses_restored_schedule(self):
         source_path = __import__("pathlib").Path(__file__).parents[1] / "application.py"
         source = source_path.read_text(encoding="utf-8")
-        self.assertIn("elif restored_check and not self.config.dry_run:", source)
+        self.assertIn("elif restored_check and not self.dry_run:", source)
 
     def test_smoke_mode_skips_initial_renewal(self):
         root = __import__("pathlib").Path(__file__).parents[1]

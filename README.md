@@ -112,6 +112,7 @@ files retained. Ensure the selected QNAP directory is writable by UID/GID
 | `TZ` | Scheduler timezone | `America/Costa_Rica` |
 | `SCREENSHOT_DIR` | Diagnostic screenshot directory | `/app/data/screenshots` |
 | `STATE_FILE` | Persistent renewal-state JSON file | `/app/data/state.json` |
+| `SETTINGS_FILE` | Runtime settings edited from the status page (check interval, notifications, dry run) | `settings.json` next to `STATE_FILE` |
 | `RUN_LOCK_FILE` | Inter-process renewal lock and owner metadata | `/app/data/renewal.run.lock` |
 | `LOG_LEVEL` | Structured JSON logging level | `INFO` |
 | `HEADLESS` | Run Chromium without a display | `true` in Docker |

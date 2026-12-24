@@ -18,6 +18,7 @@ import waitress
 
 import whats_new
 from health_status import evaluate_health
+from settings_store import MAX_INTERVAL_DAYS, MIN_INTERVAL_DAYS, SettingsStore
 from state_store import StateStore
 from utils import UpTime
 from version import get_version, versioned_subject
@@ -145,10 +146,14 @@ class StatusServer:
         otp_recipient: str = "",
         app_version: str | None = None,
         changelog_path: Path | None = None,
+        settings_store: SettingsStore | None = None,
+        settings_defaults: dict[str, Any] | None = None,
     ) -> None:
         self.app_name = app_name
         self.app_version = app_version or get_version()
         self.changelog_path = changelog_path
+        self.settings_store = settings_store
+        self.settings_defaults = dict(settings_defaults or {})
         self.state_store_factory = state_store_factory
         self.uptime = UpTime()
         self._page_message = "Empty!"
@@ -215,6 +220,12 @@ class StatusServer:
         with self._message_lock:
             return self._page_message
 
+    def _effective_settings(self) -> dict[str, Any]:
+        effective = dict(self.settings_defaults)
+        if self.settings_store is not None:
+            effective.update(self.settings_store.overrides())
+        return effective
+
     def _detailed_status(self, state: dict[str, Any]) -> dict[str, Any]:
         payload = evaluate_health(state)
         error_message = (payload.get("last_error") or {}).get("message")
@@ -231,7 +242,9 @@ class StatusServer:
             hostname: {key: value for key, value in details.items() if key != "host_id"}
             for hostname, details in state.get("hosts", {}).items()
         }
-        payload["configured_dry_run"] = _environment_flag("DRY_RUN")
+        payload["configured_dry_run"] = bool(
+            self._effective_settings().get("dry_run", _environment_flag("DRY_RUN"))
+        )
         payload["uptime"] = str(self.uptime)
         return payload
 
@@ -406,6 +419,35 @@ class StatusServer:
                 return _authentication_error()
             return flask.jsonify(whats_new.load(self.changelog_path)), HTTPStatus.OK
 
+        @self.app.get("/settings")
+        def settings_page() -> tuple[str, HTTPStatus] | flask.Response:
+            if not _is_session_authorized():
+                return flask.redirect(flask.url_for("login"))
+            return self._render_settings()
+
+        @self.app.post("/settings")
+        def save_settings() -> tuple[str, HTTPStatus] | flask.Response:
+            if not _is_session_authorized():
+                return flask.redirect(flask.url_for("login"))
+            if self.settings_store is None:
+                return "settings unavailable", HTTPStatus.NOT_FOUND
+            if not _csrf_is_valid():
+                return "invalid CSRF token", HTTPStatus.FORBIDDEN
+            form = flask.request.form
+            try:
+                self.settings_store.update(
+                    {
+                        "max_check_interval_days": int(
+                            form.get("max_check_interval_days", "")
+                        ),
+                        "notifications_enabled": form.get("notifications_enabled") == "on",
+                        "dry_run": form.get("dry_run") == "on",
+                    }
+                )
+            except ValueError as error:
+                return self._render_settings(error=str(error), status=HTTPStatus.BAD_REQUEST)
+            return flask.redirect(flask.url_for("settings_page", saved=1))
+
         @self.app.route("/")
         def root() -> tuple[str, HTTPStatus] | flask.Response:
             log.debug("%s / endpoint executing", self.app_name)
@@ -422,6 +464,25 @@ class StatusServer:
                 ),
                 HTTPStatus.OK,
             )
+
+    def _render_settings(
+        self, error: str | None = None, status: HTTPStatus = HTTPStatus.OK
+    ) -> tuple[str, HTTPStatus]:
+        return (
+            flask.render_template(
+                "status_settings.html",
+                app_name=self.app_name,
+                app_version=self.app_version,
+                min_days=MIN_INTERVAL_DAYS,
+                max_days=MAX_INTERVAL_DAYS,
+                settings=self._effective_settings(),
+                editable=self.settings_store is not None,
+                saved=flask.request.args.get("saved") == "1",
+                error=error,
+                csrf_token=_csrf_token(),
+            ),
+            status,
+        )
 
     def serve(self, bind: str, port: int, debug: bool = False) -> None:
         if debug:
