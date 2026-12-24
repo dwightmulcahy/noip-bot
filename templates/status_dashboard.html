@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <noscript><meta http-equiv="refresh" content="60"></noscript>
     <title>{{ app_name }} status</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='logo.svg') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='status.css') }}">
     <!-- "What's new" dialog (same as password-lab); the version badge opens it -->
     <script src="{{ url_for('static', filename='whats-new.js') }}" data-src="{{ url_for('changelog_json') }}" data-css="{{ url_for('static', filename='whats-new.css') }}" data-key="noip.seenVersion" defer></script>
@@ -16,6 +17,7 @@
         <div>
           <p class="eyebrow">No-IP renewal service</p>
           <div class="app-title">
+            <img class="app-logo" src="{{ url_for('static', filename='logo.svg') }}" alt="" width="40" height="40">
             <h1>{{ app_name }}</h1>
             <button type="button" class="version-badge" data-whats-new title="What's new">v{{ app_version }}</button>
           </div>

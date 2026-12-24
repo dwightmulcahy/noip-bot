@@ -105,7 +105,7 @@ class DashboardDialogTests(unittest.TestCase):
         self.assertEqual(response.get_json(), {"releases": []})
 
     def test_static_assets_are_shipped(self):
-        for name in ("whats-new.js", "whats-new.css", "status.js"):
+        for name in ("whats-new.js", "whats-new.css", "status.js", "logo.svg"):
             response = self.client.get(f"/static/{name}")
             self.assertEqual(response.status_code, 200, name)
             response.close()

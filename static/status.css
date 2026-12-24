@@ -180,3 +180,6 @@ input:focus { border-color: var(--accent); outline: 3px solid color-mix(in srgb,
 /* "What's new" panel (whats_new.py) */
 button.version-badge { cursor: pointer; line-height: inherit; }
 button.version-badge:hover, button.version-badge:focus-visible { text-decoration: underline; }
+
+.app-logo { flex: none; align-self: center; width: 2.5rem; height: 2.5rem; border-radius: 10px; }
+.brand-logo { display: block; width: 3rem; height: 3rem; margin-bottom: 1.2rem; border-radius: 12px; }
