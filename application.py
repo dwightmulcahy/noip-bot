@@ -23,6 +23,7 @@ from scheduling import (
     retry_delay_seconds,
     should_notify_failure,
 )
+from settings_store import SettingsStore
 from state_store import StateStore
 from status_server import StatusServer
 from utils import getMyIpAddr
@@ -64,8 +65,10 @@ class NoIpApplication:
         app_version: str | None = None,
         robot_factory: Callable[..., RenewalRobot] = Robot,
         status_server_factory: Callable[..., StatusService] = StatusServer,
+        settings: SettingsStore | None = None,
     ) -> None:
         self.config = config
+        self.settings = settings or SettingsStore()
         self.app_name = app_name
         self.app_version = app_version or get_version()
         self.robot_factory = robot_factory
@@ -76,7 +79,23 @@ class NoIpApplication:
                 os.environ.get("STATUS_LOGIN_EMAIL", "").strip() or config.noip_id
             ),
             app_version=self.app_version,
+            settings_store=self.settings,
+            settings_defaults={
+                "max_check_interval_days": config.max_check_interval_days,
+                "notifications_enabled": True,
+                "dry_run": config.dry_run,
+            },
         )
+
+    @property
+    def max_check_interval_days(self) -> int:
+        return self.settings.get(
+            "max_check_interval_days", self.config.max_check_interval_days
+        )
+
+    @property
+    def dry_run(self) -> bool:
+        return self.config.test or self.settings.get("dry_run", self.config.dry_run)
 
     def _send_status_login_email(self, recipient: str, subject: str, body: str) -> bool:
         server = self.config.gmail_server
@@ -92,6 +111,12 @@ class NoIpApplication:
             return False
 
     def send_email(self, send_to: str, subject: str, body: object) -> bool:
+        if not self.settings.get("notifications_enabled", True):
+            log.info(
+                "Notification suppressed by settings",
+                extra={"event": "notification_disabled", "subject": subject},
+            )
+            return False
         try:
             notification_state = StateStore()
         except Exception:
@@ -142,7 +167,7 @@ class NoIpApplication:
                 2 if self.config.debug else 0,
                 code_reader=self.config.code_reader,
                 state_store=state_store,
-                dry_run=self.config.dry_run,
+                dry_run=self.dry_run,
             )
             noip.run()
         except Exception as error:
@@ -191,7 +216,7 @@ class NoIpApplication:
         check_delay = days_until_check(
             noip.next_renewal,
             1 + randrange(5),
-            self.config.max_check_interval_days,
+            self.max_check_interval_days,
         )
         next_check_date = date.today() + timedelta(days=check_delay)
         next_check_hour, next_check_minute = renewal_check_time(
@@ -206,7 +231,7 @@ class NoIpApplication:
             extra={
                 "event": "next_check_scheduled",
                 "check_delay_days": check_delay,
-                "max_check_interval_days": self.config.max_check_interval_days,
+                "max_check_interval_days": self.max_check_interval_days,
             },
         )
         next_check = datetime.datetime(
@@ -304,7 +329,7 @@ class NoIpApplication:
         now = datetime.datetime.now(ZoneInfo(self.config.timezone))
         restored_check = future_check(state_store.state.get("next_check"), now)
         capped_check = cap_future_check(
-            restored_check, now, self.config.max_check_interval_days
+            restored_check, now, self.max_check_interval_days
         )
         if capped_check and capped_check != restored_check:
             restored_check = capped_check
@@ -314,7 +339,7 @@ class NoIpApplication:
                 extra={
                     "event": "restored_schedule_capped",
                     "next_check": restored_check.isoformat(),
-                    "max_check_interval_days": self.config.max_check_interval_days,
+                    "max_check_interval_days": self.max_check_interval_days,
                 },
             )
         if self.config.skip_initial_run:
@@ -322,7 +347,7 @@ class NoIpApplication:
                 "Initial renewal skipped by configuration",
                 extra={"event": "initial_renewal_skipped"},
             )
-        elif restored_check and not self.config.dry_run:
+        elif restored_check and not self.dry_run:
             self.config.scheduler.add_job(
                 self.update_hosts,
                 "date",
@@ -338,7 +363,7 @@ class NoIpApplication:
                 },
             )
         else:
-            if self.config.dry_run:
+            if self.dry_run:
                 log.info(
                     "Dry run bypassing restored schedule",
                     extra={"event": "dry_run_schedule_bypass", "dry_run": True},
