@@ -4,11 +4,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ app_name }} sign in</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='logo.svg') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='status.css') }}">
   </head>
   <body class="login-page">
     <main class="login-card">
-      <div class="brand-mark" aria-hidden="true">N</div>
+      <img class="brand-logo" src="{{ url_for('static', filename='logo.svg') }}" alt="" width="48" height="48">
       <p class="eyebrow">No-IP renewal service</p>
       <h1>{{ app_name }}</h1>
       <p class="muted">Use a one-time code sent to {{ masked_email }} to view renewal health and host details.</p>
