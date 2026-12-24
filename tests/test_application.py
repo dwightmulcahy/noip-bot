@@ -22,6 +22,47 @@ class FakeScheduler:
 
 
 class ApplicationTests(unittest.TestCase):
+    def test_settings_dry_run_resets_after_one_run(self):
+        from settings_store import SettingsStore
+
+        with tempfile.TemporaryDirectory() as directory:
+            state_path = os.path.join(directory, "state.json")
+            settings = SettingsStore(os.path.join(directory, "settings.json"))
+            settings.update({"dry_run": True})
+            robot = Mock(
+                updatedHosts=[],
+                wouldUpdateHosts=[],
+                host_expirations={},
+                next_renewal=20,
+                dry_run=True,
+            )
+            robot_factory = Mock(return_value=robot)
+            config = AppConfig(
+                noip_id="user@example.com",
+                noip_password="secret",
+                bind_address="127.0.0.1",
+                port=8080,
+                timezone="UTC",
+                max_check_interval_days=5,
+                scheduler=FakeScheduler(),
+            )
+            application = NoIpApplication(
+                config,
+                robot_factory=robot_factory,
+                status_server_factory=Mock(),
+                settings=settings,
+            )
+            with (
+                patch.dict(os.environ, {"STATE_FILE": state_path}),
+                patch.object(application, "send_email", return_value=False),
+            ):
+                application.update_hosts()
+                application.update_hosts()
+
+            self.assertTrue(robot_factory.call_args_list[0].kwargs["dry_run"])
+            self.assertFalse(robot_factory.call_args_list[1].kwargs["dry_run"])
+            self.assertEqual(settings.overrides(), {})
+
     def test_operational_email_subject_includes_application_version(self):
         with tempfile.TemporaryDirectory() as directory:
             server = Mock()

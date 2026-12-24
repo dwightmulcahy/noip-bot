@@ -210,6 +210,13 @@ class NoIpApplication:
                 )
             raise RenewalUpdateError(str(error)) from error
 
+        if self.settings.overrides().get("dry_run"):
+            self.settings.clear("dry_run")
+            log.info(
+                "One-time dry run completed; dry run setting reset",
+                extra={"event": "dry_run_reset"},
+            )
+
         for host_name in noip.updatedHosts:
             log.info('Updated host "%s" for 30 more days', host_name)
 
