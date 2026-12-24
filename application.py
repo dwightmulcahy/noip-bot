@@ -19,6 +19,7 @@ from scheduling import (
     cap_future_check,
     days_until_check,
     future_check,
+    learned_check_delay,
     renewal_check_time,
     retry_delay_seconds,
     should_notify_failure,
@@ -47,6 +48,7 @@ class RenewalRobot(Protocol):
     host_expirations: dict[str, int]
     next_renewal: int
     dry_run: bool
+    confirmable_days_observed: int | None
 
     def run(self) -> int: ...
 
@@ -220,11 +222,23 @@ class NoIpApplication:
         for host_name in noip.updatedHosts:
             log.info('Updated host "%s" for 30 more days', host_name)
 
-        check_delay = days_until_check(
-            noip.next_renewal,
-            1 + randrange(5),
-            self.max_check_interval_days,
-        )
+        observed = getattr(noip, "confirmable_days_observed", None)
+        if isinstance(observed, int) and observed > 0:
+            state_store.record_confirm_window(observed)
+            log.info(
+                "Learned renewal window: Confirm is available %s days before expiry",
+                observed,
+                extra={"event": "confirm_window_learned", "window_days": observed},
+            )
+        window = state_store.state.get("confirm_window_days")
+        if window and noip.next_renewal:
+            check_delay = learned_check_delay(noip.next_renewal, window)
+        else:
+            check_delay = days_until_check(
+                noip.next_renewal,
+                1 + randrange(5),
+                self.max_check_interval_days,
+            )
         next_check_date = date.today() + timedelta(days=check_delay)
         next_check_hour, next_check_minute = renewal_check_time(
             randrange(RENEWAL_CHECK_MINUTE_CHOICES)
@@ -238,6 +252,7 @@ class NoIpApplication:
             extra={
                 "event": "next_check_scheduled",
                 "check_delay_days": check_delay,
+                "confirm_window_days": window,
                 "max_check_interval_days": self.max_check_interval_days,
             },
         )

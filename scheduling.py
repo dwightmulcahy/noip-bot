@@ -52,3 +52,18 @@ def retry_delay_seconds(consecutive_failures, jitter_fraction=0.0):
 def should_notify_failure(consecutive_failures):
     attempt = max(1, int(consecutive_failures))
     return attempt in {1, 4} or (attempt > 4 and (attempt - 4) % 7 == 0)
+
+
+MIN_LEARNED_WINDOW_DAYS = 2
+
+
+def learned_check_delay(next_renewal_days, window_days):
+    """Days until the next check, aimed at the day a Confirm button first appears.
+
+    window_days is how many days before expiry the button was last seen. At
+    least MIN_LEARNED_WINDOW_DAYS is kept so a missed day cannot expire a host.
+    Already inside the window without a renewal means retry daily.
+    """
+    window = max(MIN_LEARNED_WINDOW_DAYS, int(window_days))
+    remaining = int(next_renewal_days)
+    return max(1, remaining - window)
