@@ -23,6 +23,7 @@ class StateStore:
         "last_error": None,
         "next_check": None,
         "dry_run": False,
+        "confirm_window_days": None,
         "would_renew": [],
         "notifications": {
             "enabled": False,
@@ -164,6 +165,9 @@ class StateStore:
                 host["last_observed"] = utc_now()
 
         self._update(mutation)
+
+    def record_confirm_window(self, days):
+        self._update(lambda state: state.update(confirm_window_days=int(days)))
 
     def record_next_check(self, next_check):
         self._update(lambda state: state.update(next_check=next_check))

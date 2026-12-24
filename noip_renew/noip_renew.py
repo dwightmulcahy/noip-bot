@@ -109,6 +109,9 @@ class Robot:
         self.hosts = []
         self.host_expirations = {}  # {hostname: days_until_expiry}, all hosts with a visible countdown
         self.host_schedule_days = {}
+        self.confirmable_days_observed = (
+            None  # days left when a Confirm button was seen
+        )
 
     @staticmethod
     def init_browser(https_proxy=None):
@@ -475,6 +478,15 @@ class Robot:
             )
         for host_id, host_name in self.hosts:
             expires_in = actual_expirations.get(host_name)
+            seen_days = (
+                expires_in
+                if expires_in is not None
+                else inventory.get(host_name, {}).get("estimated_days_until_expiry")
+            )
+            if seen_days is not None:
+                self.confirmable_days_observed = max(
+                    self.confirmable_days_observed or 0, int(seen_days)
+                )
             if self.dry_run:
                 self.wouldUpdateHosts.append(host_name)
                 log.info(

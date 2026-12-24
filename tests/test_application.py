@@ -22,6 +22,63 @@ class FakeScheduler:
 
 
 class ApplicationTests(unittest.TestCase):
+    def _run_once(self, directory, robot):
+        state_path = os.path.join(directory, "state.json")
+        scheduler = FakeScheduler()
+        config = AppConfig(
+            noip_id="user@example.com",
+            noip_password="secret",
+            bind_address="127.0.0.1",
+            port=8080,
+            timezone="UTC",
+            max_check_interval_days=5,
+            scheduler=scheduler,
+        )
+        application = NoIpApplication(
+            config,
+            robot_factory=Mock(return_value=robot),
+            status_server_factory=Mock(),
+        )
+        with (
+            patch.dict(os.environ, {"STATE_FILE": state_path}),
+            patch.object(application, "send_email", return_value=False),
+        ):
+            application.update_hosts()
+        return StateStore(state_path).state, scheduler.jobs[-1][2]["run_date"]
+
+    def test_learned_window_schedules_check_for_the_day_confirm_appears(self):
+        from datetime import date, timedelta
+
+        with tempfile.TemporaryDirectory() as directory:
+            robot = Mock(
+                updatedHosts=["a.example.com"],
+                wouldUpdateHosts=[],
+                host_expirations={"a.example.com": 30},
+                next_renewal=30,
+                dry_run=False,
+                confirmable_days_observed=6,
+            )
+            state, run_date = self._run_once(directory, robot)
+            self.assertEqual(state["confirm_window_days"], 6)
+            self.assertEqual(run_date.date(), date.today() + timedelta(days=24))
+
+    def test_inside_learned_window_without_confirm_retries_daily(self):
+        from datetime import date, timedelta
+
+        with tempfile.TemporaryDirectory() as directory:
+            StateStore(os.path.join(directory, "state.json")).record_confirm_window(6)
+            robot = Mock(
+                updatedHosts=[],
+                wouldUpdateHosts=[],
+                host_expirations={"a.example.com": 6},
+                next_renewal=6,
+                dry_run=False,
+                confirmable_days_observed=None,
+            )
+            state, run_date = self._run_once(directory, robot)
+            self.assertEqual(state["confirm_window_days"], 6)
+            self.assertEqual(run_date.date(), date.today() + timedelta(days=1))
+
     def test_settings_dry_run_resets_after_one_run(self):
         from settings_store import SettingsStore
 
