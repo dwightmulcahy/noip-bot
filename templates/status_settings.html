@@ -40,7 +40,7 @@
             <input name="notifications_enabled" type="checkbox" {% if settings.notifications_enabled %}checked{% endif %}>
           </label>
           <label class="setting">
-            <span><strong>Dry run</strong><small>Check hosts without confirming them. Hostnames will expire if left on.</small></span>
+            <span><strong>Dry run (next check only)</strong><small>The next check looks at hosts without confirming them, then this switches itself off.</small></span>
             <input name="dry_run" type="checkbox" {% if settings.dry_run %}checked{% endif %}>
           </label>
           <button type="submit">Save settings</button>

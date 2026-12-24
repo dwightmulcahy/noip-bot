@@ -64,19 +64,30 @@ class SettingsStore:
     def get(self, key: str, default: Any) -> Any:
         return self.overrides().get(key, default)
 
+    def clear(self, key: str) -> None:
+        with self._LOCK:
+            current = self.overrides()
+            if key not in current:
+                return
+            del current[key]
+            self._write(current)
+
     def update(self, values: dict[str, Any]) -> dict[str, Any]:
         clean = validate(values)
         with self._LOCK:
             merged = {**self.overrides(), **clean}
-            directory = os.path.dirname(os.path.abspath(self.path))
-            os.makedirs(directory, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(dir=directory, prefix=".settings-")
-            try:
-                with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                    json.dump(merged, handle, indent=2, sort_keys=True)
-                os.replace(tmp, self.path)
-            except BaseException:
-                if os.path.exists(tmp):
-                    os.unlink(tmp)
-                raise
+            self._write(merged)
         return merged
+
+    def _write(self, merged: dict[str, Any]) -> None:
+        directory = os.path.dirname(os.path.abspath(self.path))
+        os.makedirs(directory, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=directory, prefix=".settings-")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump(merged, handle, indent=2, sort_keys=True)
+            os.replace(tmp, self.path)
+        except BaseException:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+            raise

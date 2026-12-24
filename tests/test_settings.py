@@ -38,6 +38,12 @@ class SettingsStoreTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate(bad)
 
+    def test_clear_removes_only_that_key(self):
+        self.store.update({"dry_run": True, "max_check_interval_days": 4})
+        self.store.clear("dry_run")
+        self.store.clear("dry_run")
+        self.assertEqual(self.store.overrides(), {"max_check_interval_days": 4})
+
     def test_corrupt_file_falls_back_to_defaults(self):
         with open(self.store.path, "w") as handle:
             handle.write("{not json")
