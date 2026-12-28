@@ -4,7 +4,7 @@ import logging
 import os
 from datetime import date, timedelta
 from random import randrange, uniform
-from typing import Callable, Protocol
+from typing import Any, Callable, Protocol
 from zoneinfo import ZoneInfo
 
 from dateutil.relativedelta import relativedelta
@@ -338,15 +338,68 @@ class NoIpApplication:
             ]
         )
 
-    def run(self) -> None:
-        self.send_email(
-            self.config.noip_id,
-            "NOIP-Bot started",
-            GithubMarkdown().header(
-                "NOIP-Bot started. Any updates and errors will be sent via email.",
-                level=3,
+    def _startup_body(
+        self, state: dict[str, Any], restored_check: datetime.datetime | None
+    ) -> str:
+        markdown = GithubMarkdown()
+        tz = ZoneInfo(self.config.timezone)
+        if self.config.skip_initial_run:
+            next_check = "Initial check skipped by configuration"
+        elif restored_check and not self.dry_run:
+            next_check = restored_check.astimezone(tz).strftime("%b %d, %Y at %H:%M %Z")
+        else:
+            next_check = "Running now"
+        window = state.get("confirm_window_days")
+        last_success = state.get("last_success")
+        facts = [
+            ("Next check", next_check),
+            ("Last successful run", last_success or "Never"),
+            ("Run mode", "Dry run" if self.dry_run else "Live renewal"),
+            ("Max days between checks", str(self.max_check_interval_days)),
+            (
+                "Renewal window",
+                f"{window} days before expiry (learned)"
+                if window
+                else "Not learned yet",
             ),
-        )
+            (
+                "Notifications",
+                "On" if self.settings.get("notifications_enabled", True) else "Off",
+            ),
+        ]
+        lines = [markdown.header("NOIP-Bot started", level=3), ""]
+        lines += [f"- {markdown.bold(label)}: {value}" for label, value in facts]
+        hosts = {
+            name: host
+            for name, host in state.get("hosts", {}).items()
+            if host.get("active", True)
+        }
+        lines += ["", markdown.header("Hostnames", level=4), ""]
+        if not hosts:
+            lines.append("No hostnames recorded yet.")
+        else:
+            lines += [
+                f"| {markdown.bold('Host Name')} | {markdown.bold('Last updated')}"
+                f" | {markdown.bold('Days left')} |",
+                "|:-------|:-----:|:-----:|",
+            ]
+
+            def days_left(host: dict[str, Any]) -> int:
+                value = host.get("expires_in_days")
+                if value is None:
+                    value = host.get("estimated_days_until_expiry")
+                return 10**6 if value is None else int(value)
+
+            for name, host in sorted(hosts.items(), key=lambda i: days_left(i[1])):
+                remaining = days_left(host)
+                lines.append(
+                    f"| {name} | {str(host.get('data_update') or 'Unknown')[:10]}"
+                    f" | {'?' if remaining == 10**6 else remaining} |"
+                )
+        lines += ["", "Any updates and errors will be sent via email."]
+        return "\n".join(lines)
+
+    def run(self) -> None:
         state_store = StateStore()
         now = datetime.datetime.now(ZoneInfo(self.config.timezone))
         restored_check = future_check(state_store.state.get("next_check"), now)
@@ -364,6 +417,11 @@ class NoIpApplication:
                     "max_check_interval_days": self.max_check_interval_days,
                 },
             )
+        self.send_email(
+            self.config.noip_id,
+            "NOIP-Bot started",
+            self._startup_body(state_store.state, restored_check),
+        )
         if self.config.skip_initial_run:
             log.info(
                 "Initial renewal skipped by configuration",
