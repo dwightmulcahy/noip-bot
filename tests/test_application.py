@@ -22,6 +22,37 @@ class FakeScheduler:
 
 
 class ApplicationTests(unittest.TestCase):
+    def test_startup_email_lists_schedule_and_hostnames(self):
+        from datetime import timezone
+
+        config = AppConfig(
+            noip_id="user@example.com",
+            noip_password="secret",
+            bind_address="127.0.0.1",
+            port=8080,
+            timezone="UTC",
+            max_check_interval_days=5,
+            scheduler=FakeScheduler(),
+        )
+        application = NoIpApplication(config, settings=Mock(get=lambda k, d: d))
+        state = {
+            "confirm_window_days": 6,
+            "last_success": "2026-12-25T07:31:00+00:00",
+            "hosts": {
+                "b.example.com": {"expires_in_days": 20, "data_update": "2026-12-10"},
+                "a.example.com": {"expires_in_days": 3, "data_update": "2026-12-01"},
+                "gone.example.com": {"active": False},
+            },
+        }
+        body = application._startup_body(
+            state, datetime(2026, 12, 29, 9, 30, tzinfo=timezone.utc)
+        )
+        self.assertIn("Dec 29, 2026 at 09:30 UTC", body)
+        self.assertIn("6 days before expiry (learned)", body)
+        self.assertIn("| a.example.com | 2026-12-01 | 3 |", body)
+        self.assertNotIn("gone.example.com", body)
+        self.assertLess(body.index("a.example.com"), body.index("b.example.com"))
+
     def _run_once(self, directory, robot):
         state_path = os.path.join(directory, "state.json")
         scheduler = FakeScheduler()
