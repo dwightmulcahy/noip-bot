@@ -101,6 +101,7 @@ files retained. Ensure the selected QNAP directory is writable by UID/GID
 | `NOIP_PASSWORD` | No-IP password | required |
 | `NOIP_VERIFICATION_EMAIL` | Inbox receiving No-IP verification codes | empty |
 | `NOIP_VERIFICATION_EMAIL_TOKEN` | Gmail app password/token for that inbox | empty |
+| `NOIP_DELETE_NOTICES` | Move No-IP "Confirm <host> by <date>" emails in that inbox to Trash once the host is confirmed (the same emails also trigger an immediate check and teach the bot how far ahead No-IP sends them). Set `false` to keep them | `true` |
 | `GMAIL_ID` | Gmail sender for notifications | empty |
 | `GMAIL_TOKEN` | Gmail app password/token for notifications | empty |
 | `NOTIFICATION_TIMEOUT_SECONDS` | Maximum notification blocking time | `30` |
