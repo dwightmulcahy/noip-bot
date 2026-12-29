@@ -245,7 +245,12 @@ class StatusServer:
         payload["configured_dry_run"] = bool(
             self._effective_settings().get("dry_run", _environment_flag("DRY_RUN"))
         )
-        payload["confirm_window_days"] = state.get("confirm_window_days")
+        lead = state.get("notice_lead_days")
+        payload["confirm_window_days"] = (
+            lead + 1
+            if isinstance(lead, int) and lead > 0
+            else state.get("confirm_window_days")
+        )
         payload["uptime"] = str(self.uptime)
         return payload
 

@@ -34,6 +34,9 @@ from version import get_version, versioned_subject
 log = logging.getLogger(__name__)
 
 
+NOTICE_POLL_HOURS = 3
+
+
 class RenewalUpdateError(RuntimeError):
     """A renewal failure already handled by retry and notification logic."""
 
@@ -219,6 +222,9 @@ class NoIpApplication:
                 extra={"event": "dry_run_reset"},
             )
 
+        if noip.updatedHosts and not noip.dry_run:
+            self._trash_notices(list(noip.updatedHosts))
+
         for host_name in noip.updatedHosts:
             log.info('Updated host "%s" for 30 more days', host_name)
 
@@ -230,7 +236,7 @@ class NoIpApplication:
                 observed,
                 extra={"event": "confirm_window_learned", "window_days": observed},
             )
-        window = state_store.state.get("confirm_window_days")
+        window = self._renewal_window(state_store.state)
         if window and noip.next_renewal:
             check_delay = learned_check_delay(noip.next_renewal, window)
         else:
@@ -338,6 +344,75 @@ class NoIpApplication:
             ]
         )
 
+    @staticmethod
+    def _renewal_window(state: dict[str, Any]) -> int | None:
+        # No-IP's notice goes out lead_days before the deadline, which is the
+        # day before expiry, so the window opens lead_days + 1 days before expiry.
+        lead = state.get("notice_lead_days")
+        if isinstance(lead, int) and lead > 0:
+            return lead + 1
+        return state.get("confirm_window_days")
+
+    def check_notices(self) -> None:
+        """Poll the mailbox; run a check at once when a new Confirm notice arrived."""
+        reader = self.config.code_reader
+        if not hasattr(reader, "fetch_notices") or self.config.test:
+            return
+        try:
+            notices = reader.fetch_notices()
+        except Exception:
+            log.warning("Could not read No-IP notices", exc_info=True)
+            return
+        if not notices:
+            return
+        state_store = StateStore()
+        latest = max(notices, key=lambda notice: notice["received"])
+        if state_store.state.get("notice_lead_days") != latest["lead_days"]:
+            state_store.record_notice_lead(latest["lead_days"])
+            log.info(
+                "Learned No-IP notice lead time: %s days before the deadline",
+                latest["lead_days"],
+                extra={"event": "notice_lead_learned"},
+            )
+        last_run = state_store.state.get("last_run")
+        last_run_at = datetime.datetime.fromisoformat(last_run) if last_run else None
+        if last_run_at and latest["received"] <= last_run_at:
+            return
+        log.info(
+            "New No-IP confirm notice for %s; checking now",
+            latest["hostname"],
+            extra={"event": "notice_triggered_check"},
+        )
+        self.config.scheduler.add_job(
+            self.update_hosts,
+            "date",
+            run_date=datetime.datetime.now(ZoneInfo(self.config.timezone)),
+            id="Update Hosts",
+            replace_existing=True,
+        )
+
+    def _trash_notices(self, hostnames: list[str]) -> None:
+        reader = self.config.code_reader
+        if not self.config.delete_notices or not hostnames:
+            return
+        if not hasattr(reader, "trash_notices"):
+            return
+        try:
+            wanted = {name.lower() for name in hostnames}
+            uids = [
+                notice["uid"]
+                for notice in reader.fetch_notices()
+                if notice["hostname"] in wanted
+            ]
+            moved = reader.trash_notices(uids)
+            log.info(
+                "Moved %s No-IP notice email(s) to Trash",
+                moved,
+                extra={"event": "notices_trashed", "count": moved},
+            )
+        except Exception:
+            log.warning("Could not delete No-IP notices", exc_info=True)
+
     def _startup_body(
         self, state: dict[str, Any], restored_check: datetime.datetime | None
     ) -> str:
@@ -349,7 +424,7 @@ class NoIpApplication:
             next_check = restored_check.astimezone(tz).strftime("%b %d, %Y at %H:%M %Z")
         else:
             next_check = "Running now"
-        window = state.get("confirm_window_days")
+        window = self._renewal_window(state)
         last_success = state.get("last_success")
         facts = [
             ("Next check", next_check),
@@ -449,6 +524,15 @@ class NoIpApplication:
                     extra={"event": "dry_run_schedule_bypass", "dry_run": True},
                 )
             self.update_hosts()
+
+        if hasattr(self.config.code_reader, "fetch_notices"):
+            self.config.scheduler.add_job(
+                self.check_notices,
+                "interval",
+                hours=NOTICE_POLL_HOURS,
+                id="Check Notices",
+                replace_existing=True,
+            )
 
         log.info(
             "Bind Address: %s acceptable %s:%s",

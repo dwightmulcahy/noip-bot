@@ -8,7 +8,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 
 from app_config import AppConfig
 from application import NoIpApplication, RenewalUpdateError
-from emailServer import MarkdownEmailServer, VerificationCodeReader
+from emailServer import MarkdownEmailServer, NoticeMailbox
 from logging_config import configure_logging
 from utils import findFreePort, getMyIpAddr
 from version import get_version
@@ -45,13 +45,13 @@ def build_email_services(
         log.warning("Gmail server token not defined.")
 
     if verification_token:
-        code_reader = VerificationCodeReader(verification_email, verification_token)
+        code_reader = NoticeMailbox(verification_email, verification_token)
     elif gmail_token:
         log.warning(
             "NOIP_VERIFICATION_EMAIL_TOKEN not set; falling back to "
             "GMAIL_ID/GMAIL_TOKEN for verification-code lookup."
         )
-        code_reader = VerificationCodeReader(gmail_id, gmail_token)
+        code_reader = NoticeMailbox(gmail_id, gmail_token)
     else:
         code_reader = None
     return gmail_server, code_reader
@@ -85,6 +85,13 @@ def build_email_services(
     default="",
 )
 @click.option(
+    "--delete-notices/--keep-notices",
+    "delete_notices",
+    envvar="NOIP_DELETE_NOTICES",
+    default=True,
+    help="Move No-IP 'Confirm <host>' emails to Trash after the host is confirmed.",
+)
+@click.option(
     "--bind-address", "--bind_addr", "-ba", envvar="BIND_ADDR", default=getMyIpAddr()
 )
 @click.option("--port", "-p", envvar="PORT", default=findFreePort(), type=int)
@@ -105,6 +112,7 @@ def main(
     gmail_token: str,
     noip_verification_email: str,
     noip_verification_email_token: str,
+    delete_notices: bool,
     bind_address: str,
     port: int,
     noip_id: str,
@@ -142,6 +150,7 @@ def main(
         skip_initial_run=skip_initial_run,
         verbose=verbose,
         test=test,
+        delete_notices=delete_notices,
     )
     scheduler.start()
     application = NoIpApplication(config, APP_NAME, app_version=VERSION)

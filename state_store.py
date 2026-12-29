@@ -24,6 +24,7 @@ class StateStore:
         "next_check": None,
         "dry_run": False,
         "confirm_window_days": None,
+        "notice_lead_days": None,
         "would_renew": [],
         "notifications": {
             "enabled": False,
@@ -168,6 +169,9 @@ class StateStore:
 
     def record_confirm_window(self, days):
         self._update(lambda state: state.update(confirm_window_days=int(days)))
+
+    def record_notice_lead(self, lead_days):
+        self._update(lambda state: state.update(notice_lead_days=int(lead_days)))
 
     def record_next_check(self, next_check):
         self._update(lambda state: state.update(next_check=next_check))

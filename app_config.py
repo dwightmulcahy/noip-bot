@@ -25,6 +25,7 @@ class AppConfig:
     skip_initial_run: bool = False
     verbose: bool = False
     test: bool = False
+    delete_notices: bool = True
 
     def __post_init__(self) -> None:
         if not 1 <= self.port <= 65535:

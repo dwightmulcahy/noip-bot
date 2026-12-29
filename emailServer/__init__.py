@@ -2,3 +2,4 @@ from emailServer.markdownEmailServer import MarkdownEmailServer as MarkdownEmail
 from emailServer.verificationCodeReader import (
     VerificationCodeReader as VerificationCodeReader,
 )
+from emailServer.verificationCodeReader import NoticeMailbox as NoticeMailbox
